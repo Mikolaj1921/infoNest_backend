@@ -36,7 +36,7 @@ class BoardTaskService {
     return task;
   }
 
-  // ua: отримання всіх карток завдань у колонці
+  // ua: оновлення картки завдання
   async updateTask(id, taskData) {
     const task = await prisma.boardTask.findUnique({
       where: { id },
@@ -46,8 +46,14 @@ class BoardTaskService {
       throw new AppError('Task not found', 404);
     }
 
+    // ua: workspaceId використовується лише middleware для перевірки доступу
     const updateData = { ...taskData };
-    if (taskData.dueDate) updateData.dueDate = new Date(taskData.dueDate);
+    delete updateData.workspaceId;
+
+    // ua: конвертація дати у формат Date для Prisma
+    if (updateData.dueDate) {
+      updateData.dueDate = new Date(updateData.dueDate);
+    }
 
     return prisma.boardTask.update({
       where: { id },

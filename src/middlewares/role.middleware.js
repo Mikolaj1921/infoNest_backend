@@ -32,12 +32,39 @@ const restrictTo = (...allowedRoles) => {
         workspaceId = id;
       }
 
-      // ua: Контекст - категорії
+      // ua: Контекст - категорії завдань Kanban
+      else if (url.includes('/task-categories')) {
+        const taskCategory = await prisma.taskCategory.findUnique({
+          where: { id },
+          select: { workspaceId: true },
+        });
+
+        if (taskCategory) workspaceId = taskCategory.workspaceId;
+      }
+
+      // ua: Контекст - задачі Kanban
+      else if (url.includes('/board-tasks')) {
+        const task = await prisma.boardTask.findUnique({
+          where: { id },
+          select: {
+            column: {
+              select: { workspaceId: true },
+            },
+          },
+        });
+
+        if (task && task.column) {
+          workspaceId = task.column.workspaceId;
+        }
+      }
+
+      // ua: Контекст - звичайні категорії документів
       else if (url.includes('/categories')) {
         const category = await prisma.category.findUnique({
           where: { id },
           select: { workspaceId: true },
         });
+
         if (category) workspaceId = category.workspaceId;
       }
 

@@ -39,7 +39,7 @@ const createBoardTaskSchema = z.object({
 
 const updateBoardTaskSchema = z.object({
   body: z.object({
-    title: z.string().trim().max(200).optional(),
+    title: z.string().trim().min(1).max(200).optional(),
     description: z.string().nullable().optional(),
     columnId: z.string().optional(),
     priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
