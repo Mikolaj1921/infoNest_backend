@@ -1,5 +1,53 @@
 
 const path = require('path');
+
+// ua: перевірка, що використовується саме тестова база даних
+const validateTestDatabase = () => {
+    const databaseUrl = process.env.DATABASE_URL;
+
+    if (process.env.NODE_ENV !== 'test') {
+        throw new Error(
+            'Unsafe test environment: NODE_ENV must be "test". Tests aborted.'
+        );
+    }
+
+    if (!databaseUrl) {
+        throw new Error(
+            'Unsafe test environment: DATABASE_URL is not defined. Tests aborted.'
+        );
+    }
+
+    let databaseHost;
+    let databaseName;
+
+    try {
+        const parsedUrl = new URL(databaseUrl);
+
+        databaseHost = parsedUrl.hostname;
+        databaseName = parsedUrl.pathname.replace(/^\/+/, '');
+    } catch {
+        throw new Error(
+            'Unsafe test environment: DATABASE_URL is invalid. Tests aborted.'
+        );
+    }
+
+    const expectedTestHost =
+        'ep-green-smoke-anwilv91-pooler.c-6.us-east-1.aws.neon.tech';
+
+    if (
+        databaseHost !== expectedTestHost ||
+        databaseName !== 'neondb'
+    ) {
+        throw new Error(
+            `Unsafe database connection: ${databaseHost}/${databaseName}. ` +
+            'Expected the dedicated test database. Tests aborted.'
+        );
+    }
+};
+
+// ua: перевірка виконується до імпорту Prisma та будь-якого очищення
+validateTestDatabase();
+
 const prisma = require('../src/config/db');
 
 // ua: перевірка, чи поточний тест є інтеграційним
@@ -11,6 +59,9 @@ const isIntegrationTest = () => {
 // ua: очищення тестової бази перед кожним інтеграційним тестом
 beforeEach(async () => {
     if (!isIntegrationTest()) return;
+
+    // ua: додаткова перевірка безпосередньо перед очищенням
+    validateTestDatabase();
 
     await prisma.whiteboard.deleteMany();
     await prisma.boardTask.deleteMany();
