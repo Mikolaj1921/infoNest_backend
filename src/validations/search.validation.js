@@ -1,8 +1,8 @@
-// ua: валідація для глобального пошуку (upd)
+// ua: валідація для глобального пошуку (upd) - фікс на зод
 
-const Joi = require('joi');
+const { z } = require('zod');
 
-// ua: доступні типи сутностей для глобального пошуку
+// ua: доступні типи сутностей для пошуку
 const allowedSearchTypes = [
   'workspaces',
   'documents',
@@ -12,34 +12,32 @@ const allowedSearchTypes = [
   'files',
 ];
 
-// ua: схема валідації глобального пошуку
-exports.globalSearchSchema = Joi.object({
-  query: Joi.string().trim().min(2).required().messages({
-    'string.empty': 'Search query is required',
-    'string.min': 'Search query must contain at least 2 characters',
-    'any.required': 'Query parameter is required',
+exports.globalSearchSchema = z.object({
+  query: z.object({
+    query: z
+      .string()
+      .trim()
+      .min(2, 'Search query must be at least 2 characters long'),
+
+    types: z
+      .string()
+      .optional()
+      .refine((value) => {
+        if (!value) return true;
+
+        const types = value.split(',').map((type) => type.trim());
+
+        return (
+          types.every((type) => allowedSearchTypes.includes(type)) &&
+          new Set(types).size === types.length
+        );
+      }, 'Invalid search types'),
+
+    workspaceId: z.string().trim().optional(),
+
+    limit: z.coerce.number().int().min(1).max(20).optional(),
   }),
 
-  types: Joi.string()
-    .custom((value, helpers) => {
-      const types = value.split(',').map((type) => type.trim());
-
-      if (types.some((type) => !allowedSearchTypes.includes(type))) {
-        return helpers.error('any.invalid');
-      }
-
-      if (new Set(types).size !== types.length) {
-        return helpers.error('any.invalid');
-      }
-
-      return value;
-    })
-    .optional()
-    .messages({
-      'any.invalid': 'One or more search types are invalid',
-    }),
-
-  workspaceId: Joi.string().trim().optional(),
-
-  limit: Joi.number().integer().min(1).max(20).default(10).optional(),
-}).unknown(false);
+  body: z.object({}).optional(),
+  params: z.object({}).optional(),
+});
