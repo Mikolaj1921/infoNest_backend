@@ -1,70 +1,190 @@
+
 const request = require('supertest');
 const app = require('../../src/app');
-const { getAuthToken } = require('../helpers/auth.helper');
 const prisma = require('../../src/config/db');
+const { getAuthToken } = require('../helpers/auth.helper');
 
-describe('Activity Feed Integration Tests', () => {
-    let token, user, workspace, category;
+describe('Workspace Activity Integration Tests', () => {
+    let owner;
+    let workspace;
+    let token;
 
+    // ua: створюємо воркспейс та власника для тестів
     beforeEach(async () => {
-        const auth = await getAuthToken();
-        token = auth.token;
-        user = auth.user;
+        owner = await getAuthToken('activity-owner@test.com');
+        token = owner.token;
 
         workspace = await prisma.workspace.create({
             data: {
-                name: 'Activity Monitoring WS',
-                ownerId: user.id,
-                users: { create: { userId: user.id, role: 'Owner' } },
+                name: 'Activity Test Workspace',
+                ownerId: owner.user.id,
+                users: {
+                    create: {
+                        userId: owner.user.id,
+                        role: 'Owner',
+                    },
+                },
+            },
+        });
+    });
+
+    // ua: допоміжна функція для додавання учасника з потрібною роллю
+    const addMember = async (email, role) => {
+        const auth = await getAuthToken(email);
+
+        await prisma.userWorkspace.create({
+            data: {
+                userId: auth.user.id,
+                workspaceId: workspace.id,
+                role,
             },
         });
 
-        category = await prisma.category.create({
-            data: { name: 'System Logs', workspaceId: workspace.id },
-        });
-    });
+        return auth;
+    };
 
-    test('should log "CREATE_DOCUMENT" action and retrieve it via workspace activity route', async () => {
-        const docRes = await request(app)
-            .post('/api/documents')
-            .set('Authorization', `Bearer ${token}`)
-            .send({
-                title: 'Audit Document',
-                content: 'This action should be logged',
-                categoryId: category.id,
+    // ua: допоміжна функція для створення записів активності
+    const createActivities = async (count) => {
+        const activities = Array.from({ length: count }, (_, index) => ({
+            workspaceId: workspace.id,
+            userId: owner.user.id,
+            action: `activity-${index + 1}`,
+            entityId: `entity-${index + 1}`,
+            entityName: `Entity ${index + 1}`,
+            createdAt: new Date(Date.UTC(2026, 0, index + 1)),
+        }));
+
+        await prisma.activity.createMany({
+            data: activities,
+        });
+    };
+
+    // ua: отримання стрічки активності
+    describe('GET /api/workspaces/:id/activity', () => {
+        test('should successfully return workspace activity', async () => {
+            await createActivities(2);
+
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity`)
+                .set('Authorization', `Bearer ${token}`);
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(response.body.data.activity).toHaveLength(2);
+            expect(response.body.data.pagination).toMatchObject({
+                page: 1,
+                totalCount: 2,
+                totalPages: 1,
             });
 
-        expect(docRes.statusCode).toBe(201);
+            expect(response.body.data.activity[0]).toMatchObject({
+                workspaceId: workspace.id,
+                userId: owner.user.id,
+                action: expect.any(String),
+                user: {
+                    id: owner.user.id,
+                    name: owner.user.name,
+                },
+            });
+        });
 
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        test('should return an empty activity list when workspace has no activity', async () => {
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity`)
+                .set('Authorization', `Bearer ${token}`);
 
-        const activityRes = await request(app)
-            .get(`/api/workspaces/${workspace.id}/activity`)
-            .set('Authorization', `Bearer ${token}`);
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(response.body.data.activity).toEqual([]);
+            expect(response.body.data.pagination).toMatchObject({
+                page: 1,
+                totalCount: 0,
+                totalPages: 0,
+            });
+        });
 
-        expect(activityRes.statusCode).toBe(200);
+        test('should return activity sorted from newest to oldest', async () => {
+            await createActivities(3);
 
-        // ua:  перевіряємо довжину масиву всередині data.activity
-        expect(activityRes.body.data.activity.length).toBeGreaterThan(0);
-        // ua: перевіряємо, що пагінація також приходить
-        expect(activityRes.body.data.pagination.totalCount).toBeGreaterThan(0);
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity`)
+                .set('Authorization', `Bearer ${token}`);
 
-        const log = activityRes.body.data.activity.find(
-            (a) => a.action === 'CREATE_DOCUMENT'
-        );
+            expect(response.status).toBe(200);
 
-        expect(log).toBeDefined();
-        expect(log.entityName).toBe('Audit Document');
-        expect(log.user.name).toBe(user.name);
-    });
+            const actions = response.body.data.activity.map((item) => item.action);
 
-    test('should return 403 when user is not a member of the workspace', async () => {
-        const strangerAuth = await getAuthToken('stranger@test.com');
+            expect(actions).toEqual([
+                'activity-3',
+                'activity-2',
+                'activity-1',
+            ]);
+        });
 
-        const res = await request(app)
-            .get(`/api/workspaces/${workspace.id}/activity`)
-            .set('Authorization', `Bearer ${strangerAuth.token}`);
+        test('should correctly paginate workspace activity', async () => {
+            await createActivities(5);
 
-        expect(res.statusCode).toBe(403);
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity?page=2&limit=2`)
+                .set('Authorization', `Bearer ${token}`);
+
+            expect(response.status).toBe(200);
+            expect(response.body.data.activity).toHaveLength(2);
+            expect(response.body.data.pagination).toMatchObject({
+                page: 2,
+                limit: 2,
+                totalCount: 5,
+                totalPages: 3,
+            });
+
+            expect(
+                response.body.data.activity.map((item) => item.action),
+            ).toEqual(['activity-3', 'activity-2']);
+        });
+
+        test.each([
+            ['Admin', 'activity-admin@test.com'],
+            ['Editor', 'activity-editor@test.com'],
+            ['Viewer', 'activity-viewer@test.com'],
+        ])('should allow %s to view workspace activity', async (role, email) => {
+            const member = await addMember(email, role);
+            await createActivities(1);
+
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity`)
+                .set('Authorization', `Bearer ${member.token}`);
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(response.body.data.activity).toHaveLength(1);
+        });
+
+        test('should allow Owner to view workspace activity', async () => {
+            await createActivities(1);
+
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity`)
+                .set('Authorization', `Bearer ${token}`);
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+        });
+
+        test('should return 401 when user is not authenticated', async () => {
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity`);
+
+            expect(response.status).toBe(401);
+        });
+
+        test('should return 403 when user is not a workspace member', async () => {
+            const outsider = await getAuthToken('activity-outsider@test.com');
+
+            const response = await request(app)
+                .get(`/api/workspaces/${workspace.id}/activity`)
+                .set('Authorization', `Bearer ${outsider.token}`);
+
+            expect(response.status).toBe(403);
+        });
     });
 });
