@@ -18,11 +18,140 @@ class SearchService {
     return {
       workspaces: [],
       documents: [],
+      contentMatches: [],
       categories: [],
       taskCategories: [],
       tasks: [],
       files: [],
       totalResults: 0,
+    };
+  }
+
+  // ua: перетворення HTML-вмісту документа на звичайний текст
+  stripHtml(html) {
+    if (!html) return '';
+
+    const namedEntities = {
+      nbsp: ' ',
+      amp: '&',
+      quot: '"',
+      apos: "'",
+      lt: '<',
+      gt: '>',
+      ndash: '–',
+      mdash: '—',
+      hellip: '…',
+      lsquo: '‘',
+      rsquo: '’',
+      ldquo: '“',
+      rdquo: '”',
+      copy: '©',
+      reg: '®',
+      bull: '•',
+      middot: '·',
+      euro: '€',
+      pound: '£',
+    };
+
+    return (
+      html
+        // ua: видаляємо вміст скриптів і стилів
+        .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+        // ua: видаляємо HTML-коментарі
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        // ua: замінюємо блокові елементи пробілами для збереження меж тексту
+        .replace(
+          /<\/?(?:br|p|div|li|h[1-6]|tr|td|th|blockquote|pre|section|article|ul|ol|table|hr)\b[^>]*>/gi,
+          ' ',
+        )
+        // ua: видаляємо решту HTML-тегів
+        .replace(/<[^>]*>/g, ' ')
+        // ua: декодуємо числові HTML-сутності
+        .replace(/&#(x[0-9a-f]+|\d+);?/gi, (match, code) => {
+          const isHex = code[0].toLowerCase() === 'x';
+          const codePoint = Number.parseInt(
+            isHex ? code.slice(1) : code,
+            isHex ? 16 : 10,
+          );
+
+          if (
+            !Number.isInteger(codePoint) ||
+            codePoint < 0 ||
+            codePoint > 0x10ffff
+          ) {
+            return ' ';
+          }
+
+          try {
+            return String.fromCodePoint(codePoint);
+          } catch {
+            return ' ';
+          }
+        })
+        // ua: декодуємо поширені іменовані HTML-сутності
+        .replace(/&([a-z]+);/gi, (match, entity) => {
+          return namedEntities[entity.toLowerCase()] ?? match;
+        })
+        // ua: нормалізуємо пробіли та переноси рядків
+        .replace(/\s+/g, ' ')
+        .trim()
+    );
+  }
+
+  // ua: формування текстового фрагмента з контекстом знайденого збігу
+  createContentSnippet(content, query) {
+    const normalizedContent = content.toLocaleLowerCase();
+    const normalizedQuery = query.toLocaleLowerCase();
+
+    const matchIndex = normalizedContent.indexOf(normalizedQuery);
+
+    if (matchIndex === -1) return null;
+
+    const contextLength = 70;
+    let start = Math.max(0, matchIndex - contextLength);
+    let end = Math.min(
+      content.length,
+      matchIndex + query.length + contextLength,
+    );
+
+    // ua: намагаємося не обрізати слова на початку фрагмента
+    if (start > 0) {
+      const nextSpace = content.indexOf(' ', start);
+
+      if (nextSpace !== -1 && nextSpace < matchIndex) {
+        start = nextSpace + 1;
+      }
+    }
+
+    // ua: намагаємося не обрізати слова в кінці фрагмента
+    if (end < content.length) {
+      const previousSpace = content.lastIndexOf(' ', end);
+
+      if (previousSpace > matchIndex + query.length) {
+        end = previousSpace;
+      }
+    }
+
+    const snippet = content.slice(start, end).trim();
+
+    // ua: підрахунок кількості збігів у повному тексті документа
+    let matchCount = 0;
+    let currentIndex = 0;
+
+    while (currentIndex !== -1) {
+      currentIndex = normalizedContent.indexOf(normalizedQuery, currentIndex);
+
+      if (currentIndex !== -1) {
+        matchCount += 1;
+        currentIndex += normalizedQuery.length;
+      }
+    }
+
+    return {
+      snippet: `${start > 0 ? '…' : ''}${snippet}${
+        end < content.length ? '…' : ''
+      }`,
+      matchCount,
     };
   }
 
@@ -108,6 +237,7 @@ class SearchService {
             select: {
               id: true,
               title: true,
+              content: true,
               categoryId: true,
               ownerId: true,
               createdAt: true,
@@ -121,10 +251,44 @@ class SearchService {
               },
             },
             orderBy: { updatedAt: 'desc' },
-            take: limit,
+            // ua: беремо більше кандидатів, оскільки розділяємо результати на дві групи
+            take: limit * 2,
           })
           .then((data) => {
-            results.documents = data;
+            const documentResults = [];
+            const contentMatchResults = [];
+
+            data.forEach((document) => {
+              const { content, ...documentData } = document;
+              const plainText = this.stripHtml(content);
+              const contentMatch = this.createContentSnippet(
+                plainText,
+                normalizedQuery,
+              );
+
+              // ua: якщо збіг є у вмісті, додаємо документ до Content matches
+              if (contentMatch) {
+                contentMatchResults.push({
+                  document: documentData,
+                  snippet: contentMatch.snippet,
+                  matchCount: contentMatch.matchCount,
+                });
+
+                return;
+              }
+
+              // ua: якщо збіг є лише в назві, додаємо документ до Documents
+              if (
+                document.title
+                  .toLocaleLowerCase()
+                  .includes(normalizedQuery.toLocaleLowerCase())
+              ) {
+                documentResults.push(documentData);
+              }
+            });
+
+            results.documents = documentResults.slice(0, limit);
+            results.contentMatches = contentMatchResults.slice(0, limit);
           }),
       );
     }
@@ -260,11 +424,10 @@ class SearchService {
 
     await Promise.all(searches);
 
-    // ua: загальна кількість знайдених результатів
-    results.totalResults = SEARCH_TYPES.reduce(
-      (total, type) => total + results[type].length,
-      0,
-    );
+    // ua: загальна кількість результатів у всіх групах
+    results.totalResults =
+      SEARCH_TYPES.reduce((total, type) => total + results[type].length, 0) +
+      results.contentMatches.length;
 
     return results;
   }
