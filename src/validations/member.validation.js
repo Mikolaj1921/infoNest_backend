@@ -1,33 +1,16 @@
 const { z } = require('zod');
 
-// ua: Схема для додавання учасника у воркспейс
-const addMemberSchema = z.object({
-  body: z.object({
-    email: z.string().email('Invalid email format'),
-    role: z.enum(['Admin', 'Editor', 'Viewer', 'Guest'], {
-      errorMap: () => ({ message: 'Invalid role selected' }),
-    }),
-  }),
-  params: z.object({
-    id: z.string().cuid('Invalid workspace ID'),
-  }),
-});
-
-// ua: Схема для зміни ролі існуючого учасника
+// ua: Валідація зміни ролі учасника
 const updateMemberRoleSchema = z.object({
   body: z.object({
-    // ua: pоль може бути одна з перерахованих
-    role: z.enum(['Admin', 'Editor', 'Viewer', 'Guest'], {
-      errorMap: () => ({ message: 'Invalid role selected' }),
-    }),
+    role: z.enum(['Admin', 'Editor', 'Viewer', 'Guest']),
   }),
   params: z.object({
-    id: z.string().cuid('Workspace ID is required'),
-    userId: z.string().cuid('User ID is required'),
+    id: z.string().cuid(),
+    userId: z.string().cuid(),
   }),
 });
 
 module.exports = {
-  addMemberSchema,
   updateMemberRoleSchema,
 };

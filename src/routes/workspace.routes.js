@@ -1,43 +1,47 @@
 const express = require('express');
 
-// ua: Контролери
 const workspaceController = require('../controllers/workspace.controller');
-const categoryController = require('../controllers/category.controller');
+
 const memberController = require('../controllers/member.controller');
-const activityController = require('../controllers/activity.controller'); // ua: контролер для стрічки активності
+const invitationController = require('../controllers/invitation.controller');
+const activityController = require('../controllers/activity.controller');
 
-// ua: Middleware
 const validate = require('../middlewares/validate.middleware');
-const { protect } = require('../middlewares/auth.middleware'); // ua: Middleware для захисту маршрутів
-const { restrictTo } = require('../middlewares/role.middleware'); // ua: Middleware для обмеження доступу за ролями
+const { protect } = require('../middlewares/auth.middleware');
+const { restrictTo } = require('../middlewares/role.middleware');
 
-// ua: Валідації
 const {
   createWorkspaceSchema,
   updateWorkspaceSchema,
-} = require('../validations/workspace.validation'); // ua: Схеми валідації для створення та оновлення воркспейсу
+} = require('../validations/workspace.validation');
+
+const { updateMemberRoleSchema } = require('../validations/member.validation');
 
 const {
-  addMemberSchema,
-  updateMemberRoleSchema,
-} = require('../validations/member.validation'); // ua: Схеми валідації для додавання учасника та оновлення ролі учасника
+  createInvitationSchema,
+  workspaceInvitationsSchema,
+  cancelInvitationSchema,
+} = require('../validations/invitation.validation');
 
 const {
   getWorkspaceActivitySchema,
-} = require('../validations/activity.validation'); // ua: Схема валідації для отримання активності
+} = require('../validations/activity.validation');
 
 const router = express.Router();
 
-// ua: Всі маршрути нижче вимагають авторизації
+// ua: Усі workspace routes доступні лише авторизованим користувачам
 router.use(protect);
 
-// ua: Створення та отримання списку воркспейсів
-router
-  .route('/')
-  .post(validate(createWorkspaceSchema), workspaceController.createWorkspace)
-  .get(workspaceController.getAllWorkspaces);
+// ua: Створення та отримання workspace
+router.post(
+  '/',
+  validate(createWorkspaceSchema),
+  workspaceController.createWorkspace,
+);
 
-// ua: Отримання стрічки активності конкретного воркспейсу
+router.get('/', workspaceController.getAllWorkspaces);
+
+// ua: Активність workspace
 router.get(
   '/:id/activity',
   restrictTo('Owner', 'Admin', 'Editor', 'Viewer'),
@@ -45,41 +49,57 @@ router.get(
   activityController.getWorkspaceActivity,
 );
 
-// ua: Отримання структури конкретного воркспейсу
-router.get('/:id/structure', categoryController.getWorkspaceStructure);
+// ua: Структура workspace
+router.get('/:id/structure', workspaceController.getWorkspaceStructure);
 
-// ua: Отримання, оновлення та видалення конкретного воркспейсу
-router
-  .route('/:id')
-  .patch(validate(updateWorkspaceSchema), workspaceController.updateWorkspace)
-  .delete(workspaceController.deleteWorkspace);
+// ua: Оновлення та видалення workspace
+router.patch(
+  '/:id',
+  validate(updateWorkspaceSchema),
+  workspaceController.updateWorkspace,
+);
 
-// ua: Керування учасниками та Membership RBAC
+router.delete('/:id', workspaceController.deleteWorkspace);
 
-// ua: Отримання списку учасників доступне всім ролям workspace
+// ua: Отримання учасників workspace
 router.get(
   '/:id/members',
   restrictTo('Owner', 'Admin', 'Editor', 'Viewer', 'Guest'),
   memberController.getWorkspaceMembers,
 );
 
-// ua: Самостійний вихід доступний усім, крім Owner
-// ua: Маршрут розміщений перед /:userId, щоб leave не сприймався як ID користувача
+// ua: Самостійний вихід з workspace — перед динамічним маршрутом userId
 router.delete(
   '/:id/members/leave',
   restrictTo('Admin', 'Editor', 'Viewer', 'Guest'),
   memberController.leaveWorkspace,
 );
 
-// ua: Додавання учасника доступне Owner та Admin
+// ua: Створення запрошення замість прямого додавання учасника
 router.post(
-  '/:id/members',
+  '/:id/invitations',
   restrictTo('Owner', 'Admin'),
-  validate(addMemberSchema),
-  memberController.addMember,
+  validate(createInvitationSchema),
+  invitationController.createInvitation,
 );
 
-// ua: Оновлення ролі учасника доступне Owner та Admin
+// ua: Отримання активних запрошень
+router.get(
+  '/:id/invitations',
+  restrictTo('Owner', 'Admin'),
+  validate(workspaceInvitationsSchema),
+  invitationController.getWorkspaceInvitations,
+);
+
+// ua: Скасування запрошення
+router.delete(
+  '/:id/invitations/:invitationId',
+  restrictTo('Owner', 'Admin'),
+  validate(cancelInvitationSchema),
+  invitationController.cancelInvitation,
+);
+
+// ua: Зміна ролі учасника
 router.patch(
   '/:id/members/:userId',
   restrictTo('Owner', 'Admin'),
@@ -87,7 +107,7 @@ router.patch(
   memberController.updateMemberRole,
 );
 
-// ua: Видалення іншого учасника доступне Owner та Admin
+// ua: Видалення учасника
 router.delete(
   '/:id/members/:userId',
   restrictTo('Owner', 'Admin'),

@@ -105,86 +105,6 @@ class MemberService {
     });
   }
 
-  // ua: Додавання учасника до workspace
-  async addMember(workspaceId, email, role, actorId) {
-    // ua: Додаткова сервісна перевірка допустимої ролі
-    this.assertAssignableRole(role);
-
-    const { workspace } = await this.assertCanManageMembers(
-      workspaceId,
-      actorId,
-    );
-
-    const normalizedEmail = email.trim().toLowerCase();
-
-    const userToAdd = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
-      select: { id: true },
-    });
-
-    if (!userToAdd) {
-      throw new AppError('User with this email does not exist', 404);
-    }
-
-    const existingMembership = await prisma.userWorkspace.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId: userToAdd.id,
-          workspaceId,
-        },
-      },
-    });
-
-    if (existingMembership) {
-      throw new AppError('User is already a member of this workspace', 400);
-    }
-
-    try {
-      const newMembership = await prisma.userWorkspace.create({
-        data: {
-          userId: userToAdd.id,
-          workspaceId,
-          role,
-        },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-        },
-      });
-
-      // ua: Сповіщення не повинно скасовувати успішне додавання учасника
-      try {
-        await notificationService.createNotification(userToAdd.id, {
-          title: 'New Workspace Invitation',
-          message: `You have been added to the workspace "${workspace.name}" as ${role}`,
-          type: 'INVITE',
-        });
-      } catch (err) {
-        logger.error(
-          `[Notification Error]: Failed to send invite notification to user ${userToAdd.id}`,
-          {
-            error: err.message,
-            workspaceId,
-          },
-        );
-      }
-
-      return newMembership;
-    } catch (err) {
-      // ua: Обробка конфлікту унікальності при паралельному додаванні
-      if (err.code === 'P2002') {
-        throw new AppError('User is already a member of this workspace', 400);
-      }
-
-      throw err;
-    }
-  }
-
   // ua: Оновлення ролі учасника
   async updateMemberRole(workspaceId, userId, newRole, actorId) {
     // ua: Додаткова сервісна перевірка допустимої ролі
@@ -222,7 +142,7 @@ class MemberService {
       throw new AppError('Admins cannot manage other Admins', 403);
     }
 
-    // ua: Admin може призначати Admin під час додавання нового учасника,
+    // ua: Admin може призначати Admin під час запрошення нового учасника,
     // але не може підвищувати наявного учасника до Admin
     if (actorRole === 'Admin' && newRole === 'Admin') {
       throw new AppError(

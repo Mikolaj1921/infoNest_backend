@@ -1,3 +1,6 @@
+// email service
+// ua: сервіс для надсилання електронних листів - мейл з запрошенням до workspace
+
 const nodemailer = require('nodemailer');
 const config = require('../config');
 const logger = require('../utils/logger');
