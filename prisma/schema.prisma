@@ -11,117 +11,117 @@ datasource db {
 
 // Users
 model User {
-  id        String      @id @default(cuid())
-  name      String
-  email     String      @unique
-  password  String
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  password     String
   refreshToken String?
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   // relations
-  workspaces UserWorkspace[]
-  documents  Document[]
-  revisions  Revision[]
-  files      File[]
-  activities Activity[]  // ua: зв'язок з активністю
-  notifications Notification[]  // reletion with notifications
-  boardTasks    BoardTask[] // ua: дошка таск (типу трело)
-
-  ownedWorkspaces Workspace[] @relation("WorkspaceOwner")
+  workspaces               UserWorkspace[]
+  documents                Document[]
+  revisions                Revision[]
+  files                    File[]
+  activities               Activity[] // ua: зв'язок з активністю
+  notifications            Notification[] // reletion with notifications
+  boardTasks               BoardTask[] // ua: дошка таск (типу трело)
+  ownedWorkspaces          Workspace[]           @relation("WorkspaceOwner")
+  sentWorkspaceInvitations WorkspaceInvitation[] @relation("WorkspaceInvitationSender")
 }
 
-
 model Workspace {
-  id          String      @id @default(cuid())
-  name        String
-  ownerId     String
-  visibility  WorkspaceVisibility @default(PRIVATE)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id         String              @id @default(cuid())
+  name       String
+  ownerId    String
+  visibility WorkspaceVisibility @default(PRIVATE)
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
 
-  owner       User        @relation("WorkspaceOwner", fields: [ownerId], references: [id])
-  users       UserWorkspace[]
-  categories  Category[]
-  activities  Activity[]  // ua: зв'язок з активністю
+  owner          User                  @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  users          UserWorkspace[]
+  categories     Category[]
+  activities     Activity[] // ua: зв'язок з активністю
   taskCategories TaskCategory[] // ua: зв'язок з табтаск
   whiteboards    Whiteboard[]
+  invitations    WorkspaceInvitation[]
 
   @@index([ownerId]) // ua:  для прискорення отримання списку воркспейсів власника
 }
 
 model UserWorkspace {
-  id          String      @id @default(cuid())
+  id          String   @id @default(cuid())
   userId      String
   workspaceId String
-  role        Role        @default(Owner) // Owner, Editor, Viewer, Admin, Guest
-  createdAt   DateTime    @default(now())
+  role        Role     @default(Owner) // Owner, Editor, Viewer, Admin, Guest
+  createdAt   DateTime @default(now())
 
-  user        User        @relation(fields: [userId], references: [id])
-  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([userId, workspaceId])
   @@index([workspaceId]) // ua: прискорює пошук усіх учасників воркспейсу
 }
 
 model Category {
-  id          String      @id @default(cuid())
+  id          String @id @default(cuid())
   name        String
   workspaceId String
-  
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
 
-  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  documents   Document[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  documents Document[]
 
   @@index([workspaceId]) // ua: прискорює отримання категорій конкретного в
 }
 
 model Document {
-  id          String      @id @default(cuid())
-  title       String
-  content     String
-  categoryId  String
-  ownerId     String
-  visibility  DocumentVisibility @default(PRIVATE)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id         String             @id @default(cuid())
+  title      String
+  content    String
+  categoryId String
+  ownerId    String
+  visibility DocumentVisibility @default(PRIVATE)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
 
-  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  owner       User        @relation(fields: [ownerId], references: [id])
-  files       File[]
-  revisions   Revision[]
-  boardTasks  BoardTask[]
+  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  owner      User        @relation(fields: [ownerId], references: [id])
+  files      File[]
+  revisions  Revision[]
+  boardTasks BoardTask[]
 
   @@index([categoryId]) // ua: критично для отримання списку документів у папці
-  @@index([ownerId])    // ua: прискорює пошук власних документів юзера
+  @@index([ownerId]) // ua: прискорює пошук власних документів юзера
 }
 
 model File {
-  id          String      @id @default(cuid())
-  documentId  String
-  ownerId     String
-  fileName    String
-  url         String
-  size        Int
-  createdAt   DateTime    @default(now())
+  id         String   @id @default(cuid())
+  documentId String
+  ownerId    String
+  fileName   String
+  url        String
+  size       Int
+  createdAt  DateTime @default(now())
 
-  document    Document    @relation(fields: [documentId], references: [id],  onDelete: Cascade)
-  owner       User        @relation(fields: [ownerId], references: [id])
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  owner    User     @relation(fields: [ownerId], references: [id])
 
   @@index([documentId]) // ua: прискорює отримання списку файлів документа
 }
 
 model Revision {
-  id          String      @id @default(cuid())
-  documentId  String
-  editorId    String
-  content     String
-  createdAt   DateTime    @default(now())
+  id         String   @id @default(cuid())
+  documentId String
+  editorId   String
+  content    String
+  createdAt  DateTime @default(now())
 
-  document    Document    @relation(fields: [documentId], references: [id],  onDelete: Cascade)
-  editor      User        @relation(fields: [editorId], references: [id])
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  editor   User     @relation(fields: [editorId], references: [id])
 
   @@index([documentId]) // ua: для швидкого отримання історії конкретного документа
 }
@@ -166,7 +166,7 @@ model Whiteboard {
   workspaceId String
   columnId    String?
   elements    Json
-  settings Json @default("{}")
+  settings    Json     @default("{}")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -181,31 +181,52 @@ model Activity {
   id          String   @id @default(cuid())
   workspaceId String
   userId      String
-  action      String   // ua: тип дії (напр. CREATE_DOCUMENT, UPLOAD_FILE)
-  entityId    String?  // ua: ID об'єкта (документа, файлу тощо)
-  entityName  String?  // ua: назва об'єкта для швидкого відображення в стрічці
+  action      String // ua: тип дії (напр. CREATE_DOCUMENT, UPLOAD_FILE)
+  entityId    String? // ua: ID об'єкта (документа, файлу тощо)
+  entityName  String? // ua: назва об'єкта для швидкого відображення в стрічці
   createdAt   DateTime @default(now())
 
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId]) // ua: критично для стрічки активності воркспейсу
-  @@index([userId])      // ua: для пошуку активності конкретного юзера
+  @@index([userId]) // ua: для пошуку активності конкретного юзера
 }
 
 // ua: Модель для внутрішніх сповіщень користувача
 model Notification {
-  id          String   @id @default(cuid())
-  userId      String   // ua: кому призначене сповіщення
-  title       String   // ua: заголовок (напр. "Нове запрошення")
-  message     String   // ua: text повідомлення
-  type        String   // ua: тип (напр. "INVITE", "ROLE_CHANGE", "SYSTEM")
-  isRead      Boolean  @default(false) // ua: чи прочитав користувач
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  userId    String // ua: кому призначене сповіщення
+  title     String // ua: заголовок (напр. "Нове запрошення")
+  message   String // ua: text повідомлення
+  type      String // ua: тип (напр. "INVITE", "ROLE_CHANGE", "SYSTEM")
+  isRead    Boolean  @default(false) // ua: чи прочитав користувач
+  createdAt DateTime @default(now())
 
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId]) // ua: додаємо для миттєвого отримання списку сповіщень юзера
+}
+
+// ua: Модель для запрошень користувачів до воркспейсу
+model WorkspaceInvitation {
+  id          String                    @id @default(cuid())
+  workspaceId String
+  email       String
+  role        Role
+  token       String                    @unique
+  invitedById String
+  status      WorkspaceInvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User      @relation("WorkspaceInvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, status])
+  @@index([email, status])
+  @@index([expiresAt])
 }
 
 // ENUMS
@@ -232,4 +253,12 @@ enum TaskPriority {
   LOW
   MEDIUM
   HIGH
+}
+
+enum WorkspaceInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
 }

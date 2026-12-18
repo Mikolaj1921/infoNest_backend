@@ -18,6 +18,9 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32),
   COOKIE_SECRET: z.string().min(16).default('temporary_secret_for_dev_only'),
 
+  // ua: Термін дії запрошення до workspace у днях
+  INVITATION_EXPIRY_DAYS: z.coerce.number().int().positive().default(7),
+
   //REDIS_URL: z.string().url().optional(),
 
   // cloudflare r2 config
@@ -39,7 +42,7 @@ const envServer = envSchema.safeParse(process.env);
 
 if (!envServer.success) {
   console.error('Invalid environment variables:', envServer.error.format());
-  process.exit(1); // stop server if env variables are invalid
+  process.exit(1); // stop server if environment variables are invalid
 }
 
 // export validated env variables
