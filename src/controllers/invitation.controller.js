@@ -1,3 +1,5 @@
+// ua: Контролер для обробки запрошень до workspace
+
 const invitationService = require('../services/invitation.service');
 const asyncHandler = require('../utils/asyncHandler');
 

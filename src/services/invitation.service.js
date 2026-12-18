@@ -1,3 +1,5 @@
+// ua: Сервіс для управління запрошеннями до workspace
+
 const crypto = require('crypto');
 
 const prisma = require('../config/db');

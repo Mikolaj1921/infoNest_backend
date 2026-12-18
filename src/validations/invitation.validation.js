@@ -1,3 +1,5 @@
+// validation schemas for invitation routes
+
 const { z } = require('zod');
 
 // ua: Дозволені ролі для нового учасника
