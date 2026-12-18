@@ -4,14 +4,27 @@
 const memberService = require('../services/member.service');
 const asyncHandler = require('../utils/asyncHandler');
 
-// ua: Додавання учасника до воркспейсу за еmail
+// ua: Отримання списку учасників воркспейсу
+exports.getWorkspaceMembers = asyncHandler(async (req, res) => {
+  const members = await memberService.getWorkspaceMembers(
+    req.params.id,
+    req.user.id,
+  );
 
+  res.status(200).json({
+    success: true,
+    results: members.length,
+    data: { members },
+  });
+});
+
+// ua: Додавання учасника до воркспейсу за email
 exports.addMember = asyncHandler(async (req, res) => {
-  // ua: виклик сервісу для добавлення учасника до воркспейсу
   const membership = await memberService.addMember(
     req.params.id,
     req.body.email,
     req.body.role,
+    req.user.id,
   );
 
   res.status(201).json({
@@ -23,11 +36,11 @@ exports.addMember = asyncHandler(async (req, res) => {
 
 // ua: Оновлення ролі учасника у воркспейсі
 exports.updateMemberRole = asyncHandler(async (req, res) => {
-  // ua: виклик сервісу для оновлення ролі учасника у воркспейсі
   const updatedMembership = await memberService.updateMemberRole(
     req.params.id,
     req.params.userId,
     req.body.role,
+    req.user.id,
   );
 
   res.status(200).json({
@@ -39,12 +52,20 @@ exports.updateMemberRole = asyncHandler(async (req, res) => {
 
 // ua: Видалення учасника з воркспейсу
 exports.removeMember = asyncHandler(async (req, res) => {
-  // ua: виклик сервісу для видалення учасника з воркспейсу
-  await memberService.removeMember(req.params.id, req.params.userId);
+  await memberService.removeMember(
+    req.params.id,
+    req.params.userId,
+    req.user.id,
+  );
 
-  res.status(204).json({
-    success: true,
-    message: `User removed from workspace`,
-    data: null,
-  });
+  // ua: 204 No Content не повинен повертати JSON
+  res.status(204).send();
+});
+
+// ua: Самостійний вихід користувача з воркспейсу
+exports.leaveWorkspace = asyncHandler(async (req, res) => {
+  await memberService.leaveWorkspace(req.params.id, req.user.id);
+
+  // ua: 204 No Content не повинен повертати JSON
+  res.status(204).send();
 });
